@@ -1,74 +1,144 @@
-abstract type Message1 <: Message # to elements
-end
-abstract type Message2 <: Message # to elements
-end
+"""
+    Command1 <: Command
 
+Internal helper for commands with one payload field.
+"""
+abstract type Command1 <: Command
+end
 
 """
-    Start(value) <: Message
+    Command2 <: Command
 
-Transient message to start to iterate from the state corresponding to `value`.
+Internal helper for commands with two payload fields.
 """
-struct Start{T} <: Message1
+abstract type Command2 <: Command
+end
+
+"""
+    payload(command)
+
+Return the payload carried by a command. One-field commands return their single
+payload; two-field commands return a tuple of both fields.
+"""
+payload(command::Command1) = getfield(command, 1)
+payload(command::Command2) = (getfield(command, 1), getfield(command, 2))
+
+"""
+    Start(value) <: Command
+
+Transient command to start iterating from the state corresponding to `value`.
+"""
+struct Start{T} <: Command1
     value::T
 end
-struct Control{T} <: Message1
+
+"""
+    Input(state) <: Command
+
+Persistent command for driving an iterator with an exogenous input supplied as
+the third argument to `dyniterate` or `drive`.
+"""
+struct Input{T} <: Command1
     state::T
 end
 
-
 """
-    BindOnce(state, control)
+    Observe(state) <: Command
 
+Persistent command for driving an iterator with an observation supplied as the
+third argument to `dyniterate` or `drive`.
 """
-struct BindOnce{S,T} <: Message1
-    message::S
-    control::T
-end
-function dyniterate(iter, (message, control)::BindOnce)
-    value, message = @returnnothing dyniterate(iter, message, control)
-    value, message[]
-end
-
-"""
-    State(state) <: Message
-
-Persistent message to iterate from the `state`.
-"""
-struct State{T} <: Message1
+struct Observe{T} <: Command1
     state::T
 end
-"""
-    Value(value, state) <: Message
 
-Transient message to continue to iterate from `state`
-reacting to a forced change in the iterate `value`.
+const InputOrObserve{T} = Union{Input{T},Observe{T}}
+const AnyInputOrObserve = Union{Input,Observe}
+commandwrapper(::Input) = Input
+commandwrapper(::Observe) = Observe
+
 """
-struct Value{T,S} <: Message2
+    BindOnce(command, input)
+
+Drive an iterator once with `command` and a third-argument `input`, then return
+the unwrapped next command as state.
+"""
+struct BindOnce{S,T} <: Command1
+    command::S
+    input::T
+end
+function dyniterate(iter, (command, input)::BindOnce)
+    value, command = @returnnothing dyniterate(iter, command, input)
+    value, command[]
+end
+
+"""
+    Resume(state) <: Command
+
+Persistent command to resume iteration from `state`.
+"""
+struct Resume{T} <: Command1
+    state::T
+end
+
+"""
+    Override(value, state) <: Command
+
+Transient command to continue from `state` after overriding the visible iterate
+with `value`.
+"""
+struct Override{T,S} <: Command2
     value::T
     state::S
 end
-struct Steps{T} <: Message2
+
+"""
+    Step(state, n) <: Command
+
+Command to advance from `state` by `n` steps.
+"""
+struct Step{T} <: Command2
     state::T
     n::Int
 end
-struct Sample{T,RNG} <: Message2
+
+"""
+    Sample(state[, rng]) <: Command
+
+Persistent command to sample random iterates using `rng`.
+"""
+struct Sample{T,RNG} <: Command2
     state::T
     rng::RNG
 end
-struct NewKey{S,T} <: Message2
+
+"""
+    AssignKey(state, key) <: Command
+
+Internal keyed command that emits the next value at a newly assigned key.
+"""
+struct AssignKey{S,T} <: Command2
     state::S
-    value::T
+    key::T
 end
-struct Key{S,T} <: Message2
+
+"""
+    AdvanceTo(state, key) <: Command
+
+Command to advance a keyed iterator from `state` to `key`.
+"""
+struct AdvanceTo{S,T} <: Command2
     state::S
-    value::T
+    key::T
 end
-struct NextKey{S,T} <: Message2
+
+"""
+    AdvanceKeys(state) <: Command
+
+Persistent command to repeatedly advance a keyed iterator to keys supplied as
+the third argument to `dyniterate`.
+"""
+struct AdvanceKeys{S} <: Command1
     state::S
-    value::T
 end
-struct NextKeys{S} <: Message1
-    state::S
-end
-NextKeys() = NextKeys(nothing)
+AdvanceKeys() = AdvanceKeys(nothing)

@@ -22,7 +22,7 @@ end
 
 function dyniterate(M::Controlled, start::Union{Start,Nothing})
     tᵒ, c = @returnnothing dyniterate(M.C, nothing)
-    u, p = @returnnothing dyniterate(M.P, Control(start),  tᵒ)
+    u, p = @returnnothing dyniterate(M.P, Input(start),  tᵒ)
     u, (c, p)
 end
 function dyniterate(M::Controlled, (c, p)::Tuple)

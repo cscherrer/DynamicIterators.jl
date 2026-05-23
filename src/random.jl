@@ -4,7 +4,9 @@ struct Sampled{T,S} <: Evolution
     rng::S
     Sampled(P::T, rng=Random.GLOBAL_RNG) where {T} = new{T,typeof(rng)}(P, rng)
 end
-eltype(::Type{Sampled{T}}) where {T} = eltype(T)
+eltype(::Type{Sampled{T,S}}) where {T,S} = eltype(T)
+getrng(S::Sampled) = S.rng
+withrng(S::Sampled, rng) = Sampled(S.P, rng)
 
 function evolve(X::Sampled, (t,x)::Pair, args...)
     u = evolve(X.P, (t=>x), args...)
@@ -21,9 +23,9 @@ eltype(::Type{Randn{T}}) where {T} = T
 Randn(D::Randn) = D
 #Randn(x::T) where {T} = Randn{T}(x)
 rand(D::Randn) = randn(typeof(D.x))
-rand(D::Randn{Array}) = randn(T, size(D.x))
+rand(D::Randn{<:AbstractArray{T}}) where {T} = randn(T, size(D.x))
 rand(rng::AbstractRNG, D::Randn{T}) where {T} = randn(rng, typeof(D.x))
-rand(rng::AbstractRNG, D::Randn{Array{T}}) where {T} = randn(rng, T, size(D.x))
+rand(rng::AbstractRNG, D::Randn{<:AbstractArray{T}}) where {T} = randn(rng, T, size(D.x))
 
 
 struct WhiteNoise <: Evolution
@@ -36,7 +38,7 @@ evolve(::WhiteNoise, x::Union{Randn, AbstractArray, Number}) = Randn(x)
 #evolve(E::Evolution, (x,rng)::Sample) = rand(rng, evolve(E, x))
 #evolve(E::Evolution, ((t, x), rng)::Sample{<:Pair{Int}}) = (t+1) => rand(rng, evolve(E, x))
 dyniterate(E::Evolution, (x,rng)::Sample{<:Start}) = dyniterate(E, Sample(x.value, rng))
-dyniterate(E::Evolution, u::Sample) = rand(u.rng, evolve(E, u.x)), u
+dyniterate(E::Evolution, u::Sample) = rand(u.rng, evolve(E, u.state)), u
 function dyniterate(E::Evolution, ((t, x), rng)::Sample{<:Pair{Int}})
     y = rand(rng, evolve(E, x))
     (t+1) => y, Sample(t + 1 => y, rng)
@@ -51,6 +53,8 @@ struct InhomogeneousPoisson{T,S,R} <: Evolution
     rng::R
 end
 InhomogeneousPoisson(λ, λmax) = InhomogeneousPoisson(λ, λmax, Random.GLOBAL_RNG)
+getrng(P::InhomogeneousPoisson) = P.rng
+withrng(P::InhomogeneousPoisson, rng) = InhomogeneousPoisson(P.λ, P.λmax, rng)
 
 function evolve(P::InhomogeneousPoisson, (t, i)::Pair)
     while true
@@ -69,6 +73,9 @@ struct MetropolisHastings{T,F,G,RNG} <: Evolution
     rng::RNG
 end
 MetropolisHastings(P, proposal, logpdf=logpdf) = MetropolisHastings(P, proposal, logpdf, Random.GLOBAL_RNG)
+getrng(MH::MetropolisHastings) = MH.rng
+withrng(MH::MetropolisHastings, rng) = MetropolisHastings(MH.P, MH.proposal, MH.logpdf, rng)
+logdensity(MH::MetropolisHastings, x) = MH.logpdf(MH.P, x)
 
 function evolve(MH::MetropolisHastings, x)
     P = MH.P

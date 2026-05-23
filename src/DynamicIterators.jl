@@ -1,9 +1,15 @@
 module DynamicIterators
 using Trajectories
 
-export collectfrom, DynamicIterator, dyniterate
-
-export Key, NextKey # keywords
+export collectfrom, DynamicIterator, dyniterate,
+    drive, payload, getrng, withrng, logdensity, logweight, transition_logdensity, finish,
+    valueof,
+    ParticleCloud, WeightedParticles, particlevalues, logweights, normalized_weights,
+    ess, logevidence, lognormalizer, Resample, resample, resample_particles,
+    ParticleArena, acquire_vector!, release_vector!, acquire_cloud!, release_cloud!,
+    resample_particles!,
+    ResamplingWorkspace, resample_indices!,
+    ResamplingScheme, MultinomialResampling, SystematicResampling, StratifiedResampling
 
 export Evolution, evolve, timelift_evolve, from # evolution
 export attach, Bind, bind, bindafter, Evolve, TimeLift, mix, synchronize, mixture # combinators
@@ -16,9 +22,9 @@ export control, timed # control
 export WhiteNoise, Randn, InhomogeneousPoisson,
     MetropolisHastings #,Sampled
 
-using Random, Base.Iterators
+export IPMCMC, IPMCMCState, IPMCMCResult, smc, csmc, conditional_node_logweights
 
-using Base.Iterators
+using Random, Base.Iterators
 using Base: SizeUnknown, HasEltype
 import Base: iterate, IteratorSize, @propagate_inbounds, IsInfinite, eltype, IteratorEltype,
     rand, EltypeUnknown, HasEltype, bind
@@ -27,66 +33,36 @@ import Base: iterate, IteratorSize, @propagate_inbounds, IsInfinite, eltype, Ite
 # keyword arguments:
 # jump, key, t
 
-"""
-    DynamicIterator
-
-`DynamicIterator`s which extend the iterator protocol by
-keywords for the `iterate` function.
-
-"""
-abstract type DynamicIterator
-end
-
-abstract type Message
-end
-
-macro returnnothing(exp)
-    quote let ϕ = $(esc(exp)); if ϕ === nothing; return nothing; end; ϕ end end
-end
-function evolve
-end
-function dyniterate
-end
+include("protocol.jl")
 
 include("messages.jl")
 
 
 Sample(x) = Sample(x, Random.GLOBAL_RNG)
 
-Base.getindex(M::Message1) = getfield(M, 1)
+Base.getindex(command::Command1) = getfield(command, 1)
 
-iterate(M::Message2) = getfield(M, 1), 1
-iterate(M::Message2, Any) = getfield(M, 2), nothing
-iterate(M::Message2, ::Nothing) = nothing
+iterate(command::Command2) = getfield(command, 1), 1
+iterate(command::Command2, Any) = getfield(command, 2), nothing
+iterate(command::Command2, ::Nothing) = nothing
 
-iterate(M::Message1) = getfield(M, 1), nothing
-iterate(M::Message1, Any) = nothing
+iterate(command::Command1) = getfield(command, 1), nothing
+iterate(command::Command1, Any) = nothing
 
-export Message, Message1, Message2, Start, Control, Value, Steps, Sample,
-    NewKey, Key, NextKey, NextKeys, BindOnce
+export Command, Start, Input, Observe, BindOnce,
+    Resume, Override, Step, Sample, AdvanceTo, AdvanceKeys
 
-
-
-dub(x) = x === nothing ? nothing : (x, x)
-dedub(x) = x === nothing ? nothing : x[1]
-dubwith(x, c) = x === nothing ? nothing : (x, c(x))
+export start, resume, override, advance, advance_to, input, observe, draw,
+    Observed, observed, Weighted, weighted
 
 
-# keyword functions shouldn't shadow non-keyword functions
-# when keywords are absent
-iteratefallback(iter, state) = iterate(iter, state)
-iteratefallback(iter, ::Nothing) = iterate(iter)
-iteratefallback(iter::DynamicIterator, state) = throw(ArgumentError("Trying to use `iteration` fallback for DynamicIterator"))
-iteratefallback(iter::DynamicIterator, ::Nothing) = throw(ArgumentError("Trying to use `iteration` fallback for DynamicIterator"))
-dyniterate(iter, state) = iteratefallback(iter, state)
+include("edsl.jl")
 
-iterate(iter::DynamicIterator) = dyniterate(iter, nothing)
-iterate(iter::DynamicIterator, state) = dyniterate(iter, state)
+include("particles.jl")
 
+include("ipmcmc.jl")
 
-IteratorSize(::DynamicIterator) = SizeUnknown()
-
-
+include("traits.jl")
 
 include("evolution.jl")
 include("time.jl")

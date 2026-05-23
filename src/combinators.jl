@@ -4,6 +4,12 @@ struct Bind{T,S} <: DynamicIterator
     Y::S
     P::T
 end
+"""
+    bind(Y, P::DynamicIterator)
+
+Drive dynamic iterator `P` with successive values from iterator `Y`, passed as
+the third argument to `dyniterate`.
+"""
 bind(Y,P::DynamicIterator) = Bind(Y,P)
 
 function dyniterate(M::Bind, start::Start)
@@ -27,6 +33,12 @@ struct BindAfter{T,S} <: DynamicIterator
     Y::S
     P::T
 end
+"""
+    bindafter(Y, P::DynamicIterator)
+
+Drive `P` with the previous value from `Y`, advancing `Y` after each dynamic
+step.
+"""
 bindafter(Y,P::DynamicIterator) = BindAfter(Y,P)
 
 function dyniterate(M::BindAfter, start::Start)
@@ -69,7 +81,7 @@ end
 
 
 dyniterate(M::Mix{<:Any, <:GEvolution, <:GEvolution}, u) = dub(evolve(M, u))
-dyniterate(M::Mix{<:Any, <:GEvolution, <:GEvolution}, u::Value) = dub(evolve(M, u.value))
+dyniterate(M::Mix{<:Any, <:GEvolution, <:GEvolution}, u::Override) = dub(evolve(M, u.value))
 dyniterate(M::Mix{<:Any, <:GEvolution, <:GEvolution}, u::Start) = dub(evolve(M, u.value))
 evolve(M::Mix{<:Any, <:GEvolution, <:GEvolution}, (i, pq)::Pair) = i+1 => evolve(M, pq)
 
@@ -92,13 +104,15 @@ function dyniterate(M::Mix, (value,)::Start)
     x, y = M.f(x, y)
     (x, y), (p, q)
 end
-function dyniterate(M::Mix, (value, u)::Value)
+function dyniterate(M::Mix, command::Override)
+    value = command.value
+    u = command.state
     p, q = u
     x, y = value
-    ϕ = dyniterate(M.P, Value(x, p))
+    ϕ = dyniterate(M.P, Override(x, p))
     ϕ === nothing && return nothing
     x, p = ϕ
-    ψ = dyniterate(M.Q, Value(y, q))
+    ψ = dyniterate(M.Q, Override(y, q))
     ψ === nothing && return nothing
     y, q = ψ
     x, y = M.f(x, y)
@@ -141,7 +155,11 @@ struct Synchronize{T} <: Evolution
 end
 
 """
-    synchronize
+    synchronize(Ps...)
+
+Combine keyed evolutions and emit values at the earliest next key among them.
+Each component advances only when its pending key is emitted.
+Pending values with the same key are emitted simultaneously.
 """
 synchronize(args...) = Synchronize(args)
 
@@ -149,19 +167,13 @@ synchronize(args...) = Synchronize(args)
 
 state((t, xs), M::Synchronize) = (t => xs, Tuple(evolve.(M.Ps, Pair.(t, xs))))
 
+_synchronized_value(t, x, u) = !isnothing(u) && u[1] == t ? u[2] : x
+_synchronized_next(P, t, u) = !isnothing(u) && u[1] == t ? evolve(P, u) : u
 
 function evolve(M::Synchronize, ((t, x), next)::T) where {T}
     all(u === nothing for u in next) && return nothing
-    tᵒ = minimum(first.(Iterators.filter(x -> !(t===nothing), next))) #use isnothing
-    xᵒ = Any[]
-    nextᵒ = Any[]
-    for  (P, xᵢ, u) in zip(M.Ps, x, next)
-        if !(u === nothing) && u[1] == tᵒ
-            xᵢ = u[2]
-            u = evolve(P, u)
-        end
-        push!(xᵒ, xᵢ)
-        push!(nextᵒ, u)
-    end
-    (tᵒ => Tuple(xᵒ), Tuple(nextᵒ))::T
+    tᵒ = minimum(first.(Iterators.filter(u -> !isnothing(u), next)))
+    xᵒ = ntuple(i -> _synchronized_value(tᵒ, x[i], next[i]), Val(length(x)))
+    nextᵒ = ntuple(i -> _synchronized_next(M.Ps[i], tᵒ, next[i]), Val(length(next)))
+    tᵒ => xᵒ, nextᵒ
 end

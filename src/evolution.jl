@@ -32,14 +32,18 @@ evolve(r::StepRange, ::Nothing) = r.start
 @inline dyniterate(r::Union{UnitRange, StepRange}, start::Start) = iterate(r, start.value)
 
 
-dyniterate(E::Evolution, (start,)::Control{<:Union{Start,Value}}, control) = dubwith(evolve(E, start.value, control), Control)
+function dyniterate(E::Evolution, command::InputOrObserve{<:Union{Start,Override}}, control)
+    start = command.state
+    dubwith(evolve(E, start.value, control), commandwrapper(command))
+end
 dyniterate(E::GEvolution, value::Pair) = dub(evolve(E, value))
-dyniterate(E::Evolution, (value,)::Control, control) = dubwith(evolve(E, value, control), Control)
+dyniterate(E::Evolution, command::AnyInputOrObserve, control) =
+    dubwith(evolve(E, command.state, control), commandwrapper(command))
 
 
 IteratorSize(::Evolution) = SizeUnknown()
 
-dyniterate(E::Evolution, start::Union{Value,Start}) = dub(evolve(E, start.value))
+dyniterate(E::Evolution, start::Union{Override,Start}) = dub(evolve(E, start.value))
 dyniterate(E::GEvolution, state) = dub(evolve(E, state))
 
 """
@@ -71,7 +75,8 @@ evolve(F::Evolve, x) = F.f(x)
 
 evolve(F::Evolve, u::Pair, args...) = timelift_evolve(F, u, args...)
 
-dyniterate(E::Evolve, (value,)::Control{<:Pair}, nextkey) = dubwith(evolve(E, value, nextkey), Control)
+dyniterate(E::Evolve, command::InputOrObserve{<:Pair}, nextkey) =
+    dubwith(evolve(E, command.state, nextkey), commandwrapper(command))
 
 
 timelift_evolve(E, (i,x)::Pair) = i+1 => evolve(E, x)

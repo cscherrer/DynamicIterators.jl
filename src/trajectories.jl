@@ -1,4 +1,10 @@
 
+"""
+    endtime(T)
+
+Create a stop predicate for time-lifted `Pair` values. The predicate expects
+iterates shaped as `time => value` and stops once `time >= T`.
+"""
 endtime(T) = (t, _)::Pair -> t >= T
 
 
@@ -19,6 +25,11 @@ struct From{I,T} <: DynamicIterator
 end
 from(i, x) = From(i, x)
 
+"""
+    collectfrom(it, x[, n])
+
+Collect values from `from(it, x)`, optionally taking at most `n` iterates.
+"""
 collectfrom(it, x) = collect(from(it, x))
 collectfrom(it, x, n) = collect(take(from(it, x), n))
 
@@ -34,7 +45,7 @@ eltype(::Type{From{I,T}}) where {I<:DynamicIterator,T} = T
 eltype(::Type{From{I,<:Any}}) where {I} = eltype(I)
 
 IteratorEltype(::Type{From{I,T}}) where {I<:DynamicIterator,T} = HasEltype()
-IteratorEltype(::Type{From{I,T}})  where {I<:DynamicIterator,T<:Message} = EltypeUnknown()
+IteratorEltype(::Type{From{I,T}})  where {I<:DynamicIterator,T<:Command} = EltypeUnknown()
 IteratorEltype(::Type{From{I,T}}) where {I<:DynamicIterator,T<:Start} = HasEltype()
 
 IteratorEltype(::Type{<:From{I}}) where {I} = IteratorEltype(I)
@@ -139,7 +150,7 @@ function lastiterate(P::Evolution, u, stop=u->false)
     u
 end
 lastiterate(P, u, stop=u->false) = _lastiterate(P, Start(u), stop)
-lastiterate(P, u::Message, stop=u->false) = _lastiterate(P, u, stop)
+lastiterate(P, u::Command, stop=u->false) = _lastiterate(P, u, stop)
 
 function _lastiterate(P, u, stop=u->false)
     if true

@@ -1,3 +1,5 @@
+module CumsumExample
+
 using DynamicIterators
 import DynamicIterators: dyniterate
 
@@ -12,4 +14,6 @@ function dyniterate(::Summed, i, y)
     i + y, i + y
 end
 
-@show collect(bind(1:5, Summed()))
+@assert collect(bind(1:5, Summed())) == [1, 3, 6, 10, 15]
+
+end

@@ -1,5 +1,7 @@
+module ResourceManagementExample
 
-abstract type Message
+
+abstract type ResourceCommand
 end
 
 
@@ -13,13 +15,13 @@ end
 struct Close{T}
     state::T
 end
-struct Postprocess{T,S} <: Message
+struct Postprocess{T,S} <: ResourceCommand
     state::T
     signal::S
 end
-Base.iterate(M::Message) = getfield(M, 1), 1
-Base.iterate(M::Message, Any) = getfield(M, 2), nothing
-Base.iterate(M::Message, ::Nothing) = nothing
+Base.iterate(M::ResourceCommand) = getfield(M, 1), 1
+Base.iterate(M::ResourceCommand, Any) = getfield(M, 2), nothing
+Base.iterate(M::ResourceCommand, ::Nothing) = nothing
 
 struct DRange{T}
     start::T
@@ -62,8 +64,6 @@ function dyniterate(Z::DZip, ((p,q), signal)::Postprocess)
 end
 
 
-using BenchmarkTools
-
 function f(n)
     Z = zip(1:n, 1:n)
     i = 0
@@ -96,6 +96,6 @@ function h(n)
     i
 end
 
-@btime f(10000)
-@btime g(10000)
-@btime h(10000)
+@assert f(10) == g(10) == h(10)
+
+end
